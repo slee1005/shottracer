@@ -11,18 +11,23 @@ Date: 2026-11-03. Status: initial development prototype. Android/iPhone app sour
 
 Automatic mobile flight tracking now uses the desktop analysis stages: corner features, pyramidal LK and RANSAC similarity camera compensation, three-frame motion candidates, address-patch departure, three-detection launch validation, gap-tolerant retry, and perspective flight fitting with regularized horizontal curvature. The first color frame supplies a grass/brightness horizon. Native adapters save full camera matrices and use them for editing, preview and export; old translation-only projects still load. Actual source timestamps and only detected observations are retained. See the [algorithm comparison (Korean)](DESKTOP_ALGORITHM_PARITY.ko.md) for validation and deliberate mobile differences.
 
-The Set start, Analyze and Reset buttons have equal widths and heights on each mobile platform.
+Android keeps its existing setup row. The iOS imported-video editor uses the guided icon workflow below.
 
 ## Current mobile editor controls
 
 Choose videos through the system Photo Picker on Android or Photos on iOS. The mobile editor no longer exposes club-head tracing, its settings, or its analysis results. Mobile tracing covers the ball in flight or rolling on the green. Pinch to zoom and drag an empty area to pan. The earlier file picker, dedicated pan tool and club-head display instructions below describe previous versions.
 
-Go to the start frame and tap the ball. Then go to the landing frame and tap where the ball lands. Analyze becomes available after both points are set. The tracer uses the selected start time, landing time and landing position.
+On Android, go to the start frame and tap the ball, then go to the landing frame and tap where the ball lands. Analyze becomes available after both points are set.
 
-On iOS, if Analyze cannot fit the automatic track, the editor shows an estimated trace using the confirmed start and landing. The status identifies the estimate, and preview and export both use that path.
+On iOS, a small hint asks you to go to impact and mark the ball. It disappears after selection; tap the analysis/viewfinder icon to start. Automatic tracking does not require a landing point. If launch cannot be validated, or feasibility remains undecided at 10 seconds of foreground work, the app switches to manual landing selection and asks you to go to the landing frame and mark the destination. Placing the flag completes the estimated tracer and hides the hint. Cancelling analysis keeps previous results. Older projects remain compatible.
 
-The Total distance, Carry distance and Height tabs below the timeline accept a value and unit for each shot. Enable Show on video to include the cards in preview and export. With the landing marker enabled, droplets and ripples play for 0.65 seconds at landing.
+The iOS controls sit over the top of the video in a translucent, icon-only toolbar with 44-point touch targets. The toolbar and contextual hint do not reserve a separate row outside the video. Impact and landing use 16-point outline symbols with transparent backgrounds. The only row below the uncropped video is the 64-point filmstrip; expanding hides it. More actions contains projects, settings, Total/Carry/Height entry, shot selection, import, recording, undo/redo, reset and output review. Processing/storage failures use dismissible alerts. Busy operations use a spinner, with accessible action/state labels.
 
+Android keeps its Total/Carry/Height controls below the timeline. On iOS open More actions to enter those values and units. Enable Show on video to include labels in preview and export. The iOS distance badge follows the exact tracer tip and stays in frame. It estimates distance from the entered total rather than measuring physical distance from the video. The fixed landing circle is removed from both preview and export; the expanding landing splash remains.
+
+The iOS probe still stops early after 1.5 source seconds or 4 work seconds with at least 0.35 source seconds of lookahead. A separate 10-second decision timer also handles a stalled decoder/native call: it cancels pending decoding, restores editing immediately and discards late progress/results using a per-attempt identifier. Once launch is validated, full tracking and person segmentation may continue beyond 10 seconds. Cancellation/background interruption discards incomplete work. Preview and export share the rendering implementation and default watermark. Physical-device performance and real-golf accuracy remain unverified.
+
+Validation: 131 pytest checks (16 portable Swift deadline/layout cases), iPhone Release and isolated PR-source builds passed. iPhone 17 / iOS 27.0 simulator checks covered a 712-point portrait image, contextual hints, top overlay hit areas, manual completion, automatic tracking without a landing selection, cancellation preserving prior results and video export. An isolated QA copy with a 12-second uninterruptible worker delay verified the 10-second watchdog and rejection of late completion. Pixel comparisons of the actual renderer verified the spreading splash remains and no fixed circle remains after it ends. Maximum accessibility text uses wrapping hints. These checks do not establish physical-device performance or real-golf accuracy; orientation follows the existing app configuration.
 
 ## 1. Goal and assumptions
 
@@ -327,9 +332,9 @@ Validation: 76 Python/shared-core tests, 33 Android JVM tests (including VFR exp
 
 ### Shot information and ribbon tracer
 
-The top toolbar has **Clear** in the former analysis-icon slot. Use **Analyze** in the shot setup row. Tap or drag the timeline markers to edit shot events.
+Android keeps **Clear** in the top toolbar and **Analyze** in the setup row. iOS uses the bottom viewfinder to analyze, the checkmark to confirm a manual tracer, and the export icon when ready; Reset is in More actions. Tap or drag timeline markers to edit shot events.
 
-With **Total** displayed, the white, dark-outlined number follows the ribbon tip and counts up with the distance travelled along the projected path. If the shot includes a roll, the number reaches carry at landing and total at the end of the roll.
+With **Total** displayed, the number follows the ribbon tip and counts up along the projected path. iOS uses a dark estimated-distance badge beside the ball; Android retains outlined text. If the shot includes a roll, the number reaches carry at landing and total at the end of the roll.
 
 In the Android and iPhone imported-video editor, enter **Total**, **Carry**, and **Height** in the tabs under the timeline. Choose `yds` or `m` separately in the Total and Carry editors. Changing the unit converts the current value. Height accepts metres, yards, or feet. Carry estimates the tracer's time in the air. Total supplies the estimate when carry is blank. When total exceeds carry, the tracer adds a projected roll beyond the selected landing point. Height adjusts the arc above the line from launch to landing. The display toggle controls the on-video label independently of the trajectory.
 

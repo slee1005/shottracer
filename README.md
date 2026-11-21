@@ -9,6 +9,8 @@ The [Android/iPhone port](mobile-port/README.md) is prepared for free distributi
 
 The mobile tracker now uses the desktop analysis stages for camera similarity compensation, three-frame ball candidates, launch detection and perspective flight fitting. See the [mobile algorithm comparison (Korean)](mobile-port/DESKTOP_ALGORITHM_PARITY.ko.md) for validation and platform differences.
 
+The iOS editor overlays translucent icon controls on the video, with small transparent impact/landing markers and contextual placement hints. Automatic tracking feasibility is decided within a 10-second foreground deadline; the fixed landing circle is removed while the spreading splash remains. Automatic analysis, manual correction and the moving estimated-distance badge follow the [iOS workflow](mobile-port/README.md#current-mobile-editor-controls); the entered total distance is used in both preview and export.
+
 - Semi-automatic: click the ball once, the rest is detected
 - Ball flight and putt/chip tracing, club-head swing path
 - Golfer cut-out (tracer passes behind the golfer), camera-shake compensation
