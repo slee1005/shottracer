@@ -66,6 +66,9 @@ final class EditorModel: ObservableObject {
     private var renderer = EditorRenderer(EditorScene())
     private var task: Task<Void, Never>?
     private var analysisTask: Task<AnalysisData, Error>?
+    private var analysisRun: UUID?
+    private var analysisDeadlineTask: Task<Void, Never>?
+    private var analysisGenerator: AVAssetImageGenerator?
     private var previewTask: Task<Void, Never>?
     private var playTask: Task<Void, Never>?
     private var frameLoading=false
@@ -83,6 +86,12 @@ final class EditorModel: ObservableObject {
     var isAnalyzing: Bool { analysisPhase != nil }
     var needsManualTrace: Bool {
         scene.shot.analysisFailed == true || (!scene.shot.hasTrace && tool == "landing" && scene.shot.ball != nil)
+    }
+    var placementHint: String? {
+        guard hasVideo,!isAnalyzing else { return nil }
+        if scene.shot.ball == nil { return "editor.placeImpactHint" }
+        if (needsManualTrace || tool == "landing") && !scene.shot.readyForManual { return "editor.placeLandingHint" }
+        return nil
     }
     var guidanceTitle: String {
         if !hasVideo { return "editor.guide.importTitle" }
@@ -243,6 +252,7 @@ final class EditorModel: ObservableObject {
             if fallback { selectLandingTool() }
             else { status = NSLocalizedString("editor.guide.readyMessage", comment: "") }
         case "landing":
+            let completingManual = needsManualTrace
             let flight = displayedTime - scene.shot.start
             guard scene.shot.ball != nil, (0.2...15).contains(flight) else {
                 status = NSLocalizedString("editor.landingWorkflow", comment: "")
@@ -254,9 +264,10 @@ final class EditorModel: ObservableObject {
             scene.shot.landing = r
             scene.shot.landingConfirmed = true
             scene.shot.timingLandingEstimated = false
+            if completingManual { scene.shot.manual=true; scene.shot.analysisFailed=false }
             commitEdits()
             if scene.shot.hasTrace { tool = "preview" }
-            status = NSLocalizedString(needsManualTrace ? "editor.guide.confirmMessage" : "editor.guide.previewMessage", comment: "")
+            status = NSLocalizedString(completingManual ? "editor.manualCreated" : "editor.guide.previewMessage", comment: "")
         case "apex":
             checkpoint(); if scene.shot.ball == nil { scene.shot.ball = EditPoint(0.2, 0.8); scene.shot.start = displayedTime }
             moveHandle(tool, p); persist()
@@ -390,7 +401,19 @@ final class EditorModel: ObservableObject {
     func analyze() {
         guard !busy, !editingTimeline, !frameLoading, scene.shot.readyToAnalyze, let source, let ball = scene.shot.ball else { return }
         pause(); busy=true; analysisPhase = .checking; analysisProgress = 0
-        let start=scene.shot.start, width=scene.width, height=scene.height, id=scene.shot.id, rows=times
+        let run=UUID(), id=scene.shot.id; analysisRun=run
+        let generator=Self.generator(source); analysisGenerator=generator
+        // This timer is independent of decoding/native work, which can stall.
+        analysisDeadlineTask=Task { [weak self] in
+            do { try await Task.sleep(for:.seconds(LaunchProbe.decisionLimit)) }
+            catch { return }
+            guard let self,self.analysisRun == run,self.analysisPhase == .checking else { return }
+            self.analysisTask?.cancel(); self.task?.cancel()
+            self.analysisGenerator?.cancelAllCGImageGeneration()
+            self.manualFallback(id)
+            self.finishAnalysis(run)
+        }
+        let start=scene.shot.start, width=scene.width, height=scene.height, rows=times
         let confirmedEnd = scene.shot.readyForManual ? start + scene.shot.flight : nil
         let end = min(times.last ?? duration, confirmedEnd ?? start + 15)
         let putt=scene.shot.trackingMode == "putt"
@@ -398,7 +421,6 @@ final class EditorModel: ObservableObject {
         status=NSLocalizedString("editor.guide.checkingMessage",comment:"")
         let worker = Task.detached(priority: .userInitiated) { [weak self] () async throws -> AnalysisData in
             let result=try TrackingSession(width:width,height:height,ball:CGPoint(x:ball.x*Double(width),y:ball.y*Double(height)),putt:putt,flight:putt ? 0 : confirmedEnd.map { $0-start } ?? 0)
-            let generator=Self.generator(source)
             let began=ProcessInfo.processInfo.systemUptime
             var last = -1.0, count = 0, hasLaunch = false, rejected = false
             var analyzedTimes: [Double] = []
@@ -412,7 +434,10 @@ final class EditorModel: ObservableObject {
                 let actual=frame.actualTime.seconds
                 if actual <= last { continue }
                 try result.push(frame.image,time:actual)
-                hasLaunch = putt ? result.count >= 3 : result.flightModel() != nil
+                try Task.checkCancellation()
+                let wasLaunched=hasLaunch
+                hasLaunch = hasLaunch || (putt ? result.count >= 3 : result.flightModel() != nil)
+                if hasLaunch && !wasLaunched { await self?.reportAnalysis(.tracking,0,run:run) }
                 if LaunchProbe.shouldStop(sourceElapsed:actual-start,workElapsed:ProcessInfo.processInfo.systemUptime-began,hasLaunch:hasLaunch) {
                     rejected=true; break
                 }
@@ -421,7 +446,7 @@ final class EditorModel: ObservableObject {
                     // Keep camera transforms past the predicted landing so fast
                     // duration/distance edits can reuse them without re-analysis.
                     let progress=min(1,max(0,(actual-start)/max(0.01,end-start)))
-                    await self?.reportAnalysis(hasLaunch ? .tracking : .checking,progress)
+                    await self?.reportAnalysis(hasLaunch ? .tracking : .checking,progress,run:run)
                 }
             }
             try Task.checkCancellation()
@@ -430,7 +455,7 @@ final class EditorModel: ObservableObject {
             let found = !rejected && (putt ? points.count >= 3 : model != nil)
             var data=AnalysisData(points:points,camera:result.samples(camera:true),transforms:result.transforms(),model:model,found:found)
             guard found,personOcclusion else { return data }
-            await self?.reportAnalysis(.person,0)
+            await self?.reportAnalysis(.person,0,run:run)
             let folder=source.deletingLastPathComponent().appendingPathComponent("analysis-"+UUID().uuidString,isDirectory:true)
             var retained=false
             defer { if !retained { try? FileManager.default.removeItem(at:folder) } }
@@ -443,7 +468,7 @@ final class EditorModel: ObservableObject {
                     let frame=try await generator.image(at:CMTime(seconds:time,preferredTimescale:60000))
                     try Task.checkCancellation()
                     try person.push(frame.image,frame.actualTime.seconds); previous=time
-                    if index % 6 == 0 { await self?.reportAnalysis(.person,Double(index+1)/Double(analyzedTimes.count)) }
+                    if index % 6 == 0 { await self?.reportAnalysis(.person,Double(index+1)/Double(analyzedTimes.count),run:run) }
                 }
                 data.masks=person.masks; data.maskFolder=folder; retained=true
             } catch is CancellationError { throw CancellationError() }
@@ -452,10 +477,10 @@ final class EditorModel: ObservableObject {
         }
         analysisTask=worker
         task=Task {
-            defer { busy=false; analysisPhase=nil; analysisTask=nil; refreshFrame() }
+            defer { finishAnalysis(run) }
             do {
                 let data=try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
-                if Task.isCancelled {
+                if Task.isCancelled || analysisRun != run {
                     if let folder=data.maskFolder { try? FileManager.default.removeItem(at:folder) }
                     throw CancellationError()
                 }
@@ -477,21 +502,32 @@ final class EditorModel: ObservableObject {
                 }
                 status=String(format:NSLocalizedString("editor.analysisResult",comment:""),data.points.count)
                 if data.personFailed { status += "\n"+NSLocalizedString("editor.personFailed",comment:"") }
-            } catch is CancellationError { status=NSLocalizedString("editor.analysisCancelled",comment:"") }
-            catch {
+            } catch is CancellationError {
+                if analysisRun == run { status=NSLocalizedString("editor.analysisCancelled",comment:"") }
+            } catch {
+                guard analysisRun == run else { return }
                 if Task.isCancelled { status=NSLocalizedString("editor.analysisCancelled",comment:"") }
                 else { manualFallback(id); reportFailure(error.localizedDescription) }
             }
         }
     }
-    private func reportAnalysis(_ phase: AnalysisPhase,_ progress: Double) {
-        guard isAnalyzing else { return }
+    private func reportAnalysis(_ phase: AnalysisPhase,_ progress: Double,run: UUID) {
+        guard analysisRun == run else { return }
+        if phase != .checking { analysisDeadlineTask?.cancel(); analysisDeadlineTask=nil }
         analysisPhase=phase; analysisProgress=progress
         status=NSLocalizedString("editor.guide."+phase.rawValue+"Message",comment:"")
     }
+    private func finishAnalysis(_ run: UUID) {
+        guard analysisRun == run else { return }
+        analysisDeadlineTask?.cancel(); analysisDeadlineTask=nil
+        analysisGenerator=nil; analysisRun=nil; analysisTask=nil
+        busy=false; analysisPhase=nil; refreshFrame()
+    }
     func cancelAnalysis() {
-        guard isAnalyzing else { return }
-        analysisTask?.cancel(); task?.cancel()
+        guard let run=analysisRun else { return }
+        analysisTask?.cancel(); task?.cancel(); analysisGenerator?.cancelAllCGImageGeneration()
+        status=NSLocalizedString("editor.analysisCancelled",comment:"")
+        finishAnalysis(run)
     }
     private func manualFallback(_ id: String) {
         guard let index=scene.shots.firstIndex(where: { $0.id == id }) else { return }

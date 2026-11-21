@@ -244,3 +244,6 @@
 "editor.distancePrompt" = "자 아이콘으로 비거리 입력";
 "editor.distanceExplanation" = "입력한 총 비거리를 기준으로 이동 거리를 추정해 표시해요. 영상에서 실제 거리를 측정한 값은 아니에요. 영상에 표시를 켜면 미리보기와 내보내기에 함께 적용돼요.";
 "editor.distanceEstimate" = "약 %@";
+
+"editor.placeImpactHint" = "임팩트 시점으로 이동해 공을 표시하세요.";
+"editor.placeLandingHint" = "도착 시점으로 이동해 공의 도착점을 표시하세요.";

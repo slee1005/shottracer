@@ -312,7 +312,6 @@ final class EditorRenderer: @unchecked Sendable {
                 guard let trajectory = trajectories[s.id] else { continue }
                 let airTime = trajectory.airTime
                 let duration = trajectory.duration
-                let landing = trajectory.landing
                 func frame(_ p: EditPoint) -> CGPoint { pos(s.toFrame(p,at:time)) }
                 let elapsed = (time - s.start) * s.speed
                 var points: [EditPoint] = []
@@ -336,13 +335,7 @@ final class EditorRenderer: @unchecked Sendable {
                     ctx.restoreGState()
                     let p = frame(points.last!)
                     if scene.head { ctx.setFillColor(UIColor.white.cgColor); ctx.fillEllipse(in: CGRect(x: p.x - width, y: p.y - width, width: 2 * width, height: 2 * width)) }
-                    if scene.marker, elapsed >= airTime, let landing {
-                        let contact = frame(landing)
-                        let r = h * 0.02
-                        ctx.setStrokeColor(color(s.color).cgColor)
-                        ctx.setLineWidth(2)
-                        ctx.strokeEllipse(in: CGRect(x: contact.x - r, y: contact.y - r, width: 2 * r, height: 2 * r))
-                    }
+
                 }
                 let splashAge = time - (s.start + airTime / s.speed)
                 if scene.marker && s.hasTrace && splashAge >= -0.000001 && splashAge < 0.65 {

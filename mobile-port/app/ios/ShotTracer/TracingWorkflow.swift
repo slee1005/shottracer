@@ -7,9 +7,10 @@ enum LaunchProbe {
     static let sourceLimit = 1.5
     static let workLimit = 4.0
     static let minimumProbe = 0.35
+    static let decisionLimit = 10.0
 
     static func shouldStop(sourceElapsed: Double, workElapsed: Double, hasLaunch: Bool) -> Bool {
-        !hasLaunch && (sourceElapsed >= sourceLimit || workElapsed >= workLimit && sourceElapsed >= minimumProbe)
+        !hasLaunch && (workElapsed >= decisionLimit || sourceElapsed >= sourceLimit || workElapsed >= workLimit && sourceElapsed >= minimumProbe)
     }
 }
 

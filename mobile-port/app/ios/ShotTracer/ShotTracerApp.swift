@@ -70,13 +70,26 @@ struct EditorView: View {
             if !model.hasVideo { header.padding(.horizontal,8) }
             preview.background(.black)
                 .frame(minHeight:120,maxHeight:.infinity)
+                .overlay(alignment:.top) {
+                    if model.hasVideo {
+                        VStack(spacing:4) {
+                            compactToolbar
+                                .background(.black.opacity(0.28),in:RoundedRectangle(cornerRadius:14))
+                            if let hint=model.placementHint {
+                                Text(LocalizedStringKey(hint)).font(.caption2).foregroundStyle(.white)
+                                    .multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
+                                    .padding(.horizontal,8).padding(.vertical,4)
+                                    .background(.black.opacity(0.45),in:RoundedRectangle(cornerRadius:8))
+                                    .accessibilityIdentifier("editor.placementHint")
+                            }
+                        }.padding(4).environment(\.colorScheme,.dark)
+                    }
+                }
                 .layoutPriority(1)
             if model.hasVideo {
                 if !fullscreen {
                     filmstrip.frame(height:64)
-                    compactPrompts.padding(.horizontal,12).padding(.top,3)
                 }
-                compactToolbar.padding(.horizontal,4).padding(.vertical,2)
             } else {
                 if model.busy { ProgressView().accessibilityLabel(Text(model.status)) }
                 PhotosPicker(selection: $selectedPhoto, matching: .videos, preferredItemEncoding: .current) {
@@ -124,13 +137,6 @@ struct EditorView: View {
                 Button(role:.destructive) { resetConfirm=true } label: { Label("editor.resetAction", systemImage:"arrow.counterclockwise") }.disabled(!model.hasVideo)
             } label: { Image(systemName:"ellipsis.circle").font(.system(size:21)).frame(width:44,height:44) }
                 .accessibilityLabel(Text("editor.more")).accessibilityIdentifier("editor.more").disabled(model.busy || model.editingTimeline)
-    }
-    private var compactPrompts: some View {
-        HStack {
-            Text("editor.pickImpactCompact").foregroundStyle(model.tool == "ball" ? Color.blue : Color.secondary)
-            Spacer(minLength:8)
-            Text("editor.pickLandingCompact").foregroundStyle(model.tool == "landing" ? Color.blue : Color.secondary)
-        }.font(.caption2).lineLimit(1).minimumScaleFactor(0.6).accessibilityHidden(true)
     }
     private var compactToolbar: some View {
         HStack(spacing:0) {

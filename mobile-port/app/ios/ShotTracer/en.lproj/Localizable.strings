@@ -244,3 +244,6 @@
 "editor.distancePrompt" = "Use the ruler to enter distance";
 "editor.distanceExplanation" = "The moving badge estimates progress from the total distance you enter. It is not a distance measured from the video. Enable Show on video for preview and export.";
 "editor.distanceEstimate" = "≈ %@";
+
+"editor.placeImpactHint" = "Go to impact and mark the ball.";
+"editor.placeLandingHint" = "Go to the landing frame and mark where the ball lands.";

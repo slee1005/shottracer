@@ -51,7 +51,10 @@ if args[1] == "probe" {
     (1.499, 0.5, False, False),
     (1.5, 0.5, False, True),
     (0.35, 4.0, False, True),
-    (0.349, 20.0, False, False),  # allow native launch lookahead on slow hardware
+    (0.349, 9.999, False, False),  # allow native lookahead until the absolute limit
+    (0.0, 10.0, False, True),  # even a stalled first decode must leave checking
+    (0.349, 20.0, False, True),
+    (0.0, 10.0, True, False),  # the limit applies only to feasibility checking
     (15.0, 40.0, True, False),  # an established flight is never an early failure
 ])
 def test_early_probe_bounds_source_and_work_time(swift_workflow, source, work, launched, expected):
